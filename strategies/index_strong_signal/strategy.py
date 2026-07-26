@@ -13,7 +13,9 @@ from strategies.indicators import parse_session
 def _inside(index: pd.DatetimeIndex, value: str) -> pd.Series:
     start, end = parse_session(value)
     clocks = index.time
-    values = [(start <= item <= end) if start <= end else (item >= start or item <= end) for item in clocks]
+    # Pine sessions include the opening boundary and exclude the ending
+    # boundary. For example, 0300-0303 on M3 contains only the 03:00 candle.
+    values = [(start <= item < end) if start <= end else (item >= start or item < end) for item in clocks]
     return pd.Series(values, index=index)
 
 
@@ -54,6 +56,7 @@ def calculate_index_strong_signal(
     low = out.low.astype(float)
     previous = close.shift(1)
     scaled = close * configured.multiplier
+    confirmed_scaled = previous * configured.multiplier
     out["prvsrc"] = previous
 
     def add_bollinger(length: int, name: str) -> None:
@@ -124,20 +127,23 @@ def calculate_index_strong_signal(
     out["rsi5"] = ta.rsi(scaled, length=24).shift(1)
     out["rsi10"] = ta.rsi(scaled, length=48).shift(1)
 
-    above_20 = scaled >= out.upper
-    below_20 = scaled <= out.lower
+    # Entry signals are evaluated when a new candle opens, using only the
+    # previous, fully confirmed candle. Indicator series are shifted above;
+    # price comparisons must use that same confirmed candle as well.
+    above_20 = confirmed_scaled >= out.upper
+    below_20 = confirmed_scaled <= out.lower
     macd_value = configured.macd_value
     macd_hist = configured.macd_hist
-    level_buy_3 = (out.macd3m >= 0) & (out.adx3 >= 15) & (scaled >= out.ST3m) & (out.rsi3 >= 60) & (out.hist3m >= 0) & above_20
-    level_sell_3 = (out.macd3m <= 0) & (out.dip3 < out.dim3) & (scaled <= out.ST3m) & (out.rsi3 <= 45) & (out.hist3m <= -macd_hist) & below_20
-    level_buy_5 = (out.macd5m >= 0) & (out.adx5 >= 14) & (scaled >= out.ST5m) & (out.rsi5 >= 60) & (out.hist5m >= 0) & above_20
-    level_sell_5 = (out.macd5m <= 0) & (out.dip5 < out.dim5) & (scaled <= out.ST5m) & (out.rsi5 <= 45) & (out.hist5m <= -macd_hist) & below_20
-    strong_buy_3 = above_20 & (out.macd3m >= 3 * macd_value) & (out.macd3m >= out.sign3m) & (out.adx3 >= 20) & (scaled >= out.ST3m) & (out.rsi3 >= 60)
-    strong_sell_3 = below_20 & (out.macd3m <= -3 * macd_value) & (out.dip3 < out.dim3) & (out.macd3m <= out.sign3m) & (out.hist3m <= -3 * macd_hist) & (scaled <= out.ST3m) & (out.rsi3 <= 40)
-    strong_buy_5 = above_20 & (out.hist5m >= 2 * macd_hist) & (scaled >= out.ST5m) & (out.rsi5 >= 60) & (out.adx5 >= 14)
-    strong_sell_5 = below_20 & (out.macd5m <= -2 * macd_value) & (out.macd5m <= out.sign5m) & (out.hist5m <= -2 * macd_hist) & (scaled <= out.ST5m) & (out.rsi5 <= 40)
-    buy_10 = (out.macd10m >= 2 * macd_value) & (out.adx10 >= 14) & (scaled >= out.ST10m) & (out.rsi10 >= 60) & (out.hist10m >= 2 * macd_hist)
-    sell_10 = (out.macd10m <= -2 * macd_value) & (out.dip10 < out.dim10) & (scaled <= out.ST10m) & (out.rsi10 <= 45) & (out.hist10m <= -2 * macd_hist)
+    level_buy_3 = (out.macd3m >= 0) & (out.adx3 >= 15) & (confirmed_scaled >= out.ST3m) & (out.rsi3 >= 60) & (out.hist3m >= 0) & above_20
+    level_sell_3 = (out.macd3m <= 0) & (out.dip3 < out.dim3) & (confirmed_scaled <= out.ST3m) & (out.rsi3 <= 45) & (out.hist3m <= -macd_hist) & below_20
+    level_buy_5 = (out.macd5m >= 0) & (out.adx5 >= 14) & (confirmed_scaled >= out.ST5m) & (out.rsi5 >= 60) & (out.hist5m >= 0) & above_20
+    level_sell_5 = (out.macd5m <= 0) & (out.dip5 < out.dim5) & (confirmed_scaled <= out.ST5m) & (out.rsi5 <= 45) & (out.hist5m <= -macd_hist) & below_20
+    strong_buy_3 = above_20 & (out.macd3m >= 3 * macd_value) & (out.macd3m >= out.sign3m) & (out.adx3 >= 20) & (confirmed_scaled >= out.ST3m) & (out.rsi3 >= 60)
+    strong_sell_3 = below_20 & (out.macd3m <= -3 * macd_value) & (out.dip3 < out.dim3) & (out.macd3m <= out.sign3m) & (out.hist3m <= -3 * macd_hist) & (confirmed_scaled <= out.ST3m) & (out.rsi3 <= 40)
+    strong_buy_5 = above_20 & (out.hist5m >= 2 * macd_hist) & (confirmed_scaled >= out.ST5m) & (out.rsi5 >= 60) & (out.adx5 >= 14)
+    strong_sell_5 = below_20 & (out.macd5m <= -2 * macd_value) & (out.macd5m <= out.sign5m) & (out.hist5m <= -2 * macd_hist) & (confirmed_scaled <= out.ST5m) & (out.rsi5 <= 40)
+    buy_10 = (out.macd10m >= 2 * macd_value) & (out.adx10 >= 14) & (confirmed_scaled >= out.ST10m) & (out.rsi10 >= 60) & (out.hist10m >= 2 * macd_hist)
+    sell_10 = (out.macd10m <= -2 * macd_value) & (out.dip10 < out.dim10) & (confirmed_scaled <= out.ST10m) & (out.rsi10 <= 45) & (out.hist10m <= -2 * macd_hist)
     out["buy_score"] = sum(flag.fillna(False).astype(int) for flag in (level_buy_3, level_buy_5, strong_buy_3, strong_buy_5, buy_10))
     out["sell_score"] = sum(flag.fillna(False).astype(int) for flag in (level_sell_3, level_sell_5, strong_sell_3, strong_sell_5, sell_10))
     out["histlt"] = out.buy_score - out.sell_score

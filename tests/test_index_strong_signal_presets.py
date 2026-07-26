@@ -12,6 +12,7 @@ from config.index_strong_signal_presets import (
 from config.models import StrategyConfig
 from strategies.index_strong_signal.data import Profile, Settings
 from strategies.index_strong_signal.risk import IndexStrongSignalRiskManager
+from strategies.index_strong_signal.strategy import _inside, calculate_index_strong_signal
 from strategies.indicators import filter_session
 from strategy_runner import make_key
 
@@ -46,6 +47,43 @@ class IndexStrongSignalPresetTests(unittest.TestCase):
     def test_aliases_are_normalized(self) -> None:
         self.assertEqual(get_index_strong_signal_preset("DJI").index_name, "DOWJONES")
         self.assertEqual(get_index_strong_signal_preset("NIKKEI").index_name, "NIKKI")
+
+    def test_pine_session_end_is_exclusive(self) -> None:
+        index = pd.date_range("2026-07-24 03:00:00", periods=3, freq="3min")
+
+        inside = _inside(index, "0300-0303")
+
+        self.assertEqual(inside.tolist(), [True, False, False])
+
+    def test_signal_does_not_use_current_forming_candle_prices(self) -> None:
+        index = pd.date_range("2026-07-24 00:00:00", periods=300, freq="3min")
+        close = pd.Series([65_000 + position * 2 for position in range(len(index))], index=index, dtype=float)
+        candles = pd.DataFrame(
+            {
+                "open": close - 1,
+                "high": close + 5,
+                "low": close - 5,
+                "close": close,
+                "volume": 100,
+            },
+            index=index,
+        )
+        settings = Settings(
+            profile=Profile("0003-2359", "0000-0030", "0000-0003", "0003-0030", "0030-2359", pd.Timestamp("23:59").time())
+        )
+
+        baseline = calculate_index_strong_signal(candles, settings=settings).iloc[-1]
+        changed = candles.copy()
+        changed.iloc[-1, changed.columns.get_indexer(["open", "high", "low", "close"])] = [
+            80_000,
+            90_000,
+            40_000,
+            50_000,
+        ]
+        recalculated = calculate_index_strong_signal(changed, settings=settings).iloc[-1]
+
+        for column in ("buy_score", "sell_score", "stngby", "stngsl"):
+            self.assertEqual(recalculated[column], baseline[column], column)
 
     def test_explicit_risk_and_quantity_overrides_win(self) -> None:
         config = StrategyConfig.load(
