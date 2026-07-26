@@ -106,7 +106,7 @@ def status():
     return jsonify(
         {
             "mt5": mt5_service.status(),
-            "strategies": strategy_manager.list_status(),
+            "strategies": strategy_statuses(),
             "system_logs": system_logs,
         }
     )
@@ -396,6 +396,15 @@ def stopped_strategy_status(key: str, config: dict) -> dict:
     }
 
 
+def strategy_statuses() -> list[dict]:
+    statuses = strategy_manager.list_status()
+    existing = {status.get("key") for status in statuses}
+    for saved in trading_store.list_strategy_configs():
+        if saved["key"] not in existing:
+            statuses.append(stopped_strategy_status(saved["key"], saved["config"]))
+    return statuses
+
+
 def strategy_factory(config: dict):
     return StrategyFactory.create(config.get("strategy_type", "ema_crossover"), config)
 
@@ -410,28 +419,7 @@ def strategy_config_for_key(key: str) -> dict | None:
 
 @strategy_bp.get("/api/strategies")
 def list_strategies():
-    statuses = strategy_manager.list_status()
-    existing = {status.get("key") for status in statuses}
-    for saved in trading_store.list_strategy_configs():
-        if saved["key"] in existing:
-            continue
-        config = saved["config"]
-        statuses.append(
-            {
-                "key": saved["key"],
-                "running": False,
-                "name": config.get("name"),
-                "symbol": config.get("symbol"),
-                "timeframe": config.get("timeframe"),
-                "volume": config.get("volume"),
-                "started_at": None,
-                "last_signal": None,
-                "last_error": None,
-                "logs": [],
-                "config": config,
-            }
-        )
-    return api_response(True, "Strategies received", statuses)
+    return api_response(True, "Strategies received", strategy_statuses())
 
 
 @strategy_bp.get("/api/strategy-presets/index-strong-signal")
@@ -606,5 +594,7 @@ if __name__ == "__main__":
         host=os.getenv("FLASK_HOST", "127.0.0.1"),
         port=safe_int(os.getenv("FLASK_PORT"), 5050, minimum=1, maximum=65535),
         debug=os.getenv("FLASK_DEBUG", "0") == "1",
-        use_reloader=True,
+        # Strategy workers run in this process. An automatic source reload
+        # terminates every worker, so reload must be explicitly opted into.
+        use_reloader=os.getenv("FLASK_RELOAD", "0") == "1",
     )
