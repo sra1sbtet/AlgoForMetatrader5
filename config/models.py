@@ -351,7 +351,11 @@ class StrategyConfig:
         )
         default_volume = _safe_float(os.getenv("DEFAULT_VOLUME"), 0.01, minimum=0.01)
 
-        exchange_payload = _nested(payload, "exchange")
+        # Runtime dictionaries expose the exchange name in ``exchange`` and
+        # the complete clock/session settings in ``exchange_profile``. Honor
+        # the latter during persistence round trips instead of silently
+        # reverting to whatever preset is loaded in the current process.
+        exchange_payload = _nested(payload, "exchange") or _nested(payload, "exchange_profile")
         exchange_name = str(
             exchange_payload.get("name")
             or (index_name if index_preset else _payload_or_env(payload, "exchange", "EXCHANGE", "NASDAQ"))

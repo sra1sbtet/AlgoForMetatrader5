@@ -72,8 +72,8 @@ def _preset(
     )
 
 
-# Timings and BRN values intentionally match the supplied Pine arrays. They are
-# not converted to a broker clock here.
+# Timings use the MT5 feed clock. The U.S. cash-session presets below are
+# converted from New York daylight time (UTC-4) to the UTC+3 MT5 server clock.
 INDEX_STRONG_SIGNAL_PRESETS: dict[str, IndexStrongSignalPreset] = {
     "NIFTY": _preset(
         "NIFTY", "NIFTY",
@@ -85,11 +85,11 @@ INDEX_STRONG_SIGNAL_PRESETS: dict[str, IndexStrongSignalPreset] = {
     ),
     "NASDAQ": _preset(
         "NASDAQ", "US100Cash",
-        IndexSessionPreset("0936-1545", "0930-1030", "0930-1000", "0930-0933", "0933-1000", "1000-1545", 16, 0, 100),
+        IndexSessionPreset("1636-2245", "1630-1730", "1630-1700", "1630-1633", "1633-1700", "1700-2245", 23, 0, 100),
     ),
     "DOWJONES": _preset(
         "DOWJONES", "US30Cash",
-        IndexSessionPreset("0936-1545", "0930-1030", "0930-1000", "0930-0933", "0933-1000", "1000-1345", 16, 0, 500),
+        IndexSessionPreset("1636-2245", "1630-1730", "1630-1700", "1630-1633", "1633-1700", "1700-2045", 23, 0, 500),
     ),
     "DAX": _preset(
         "DAX", "GER40Cash",

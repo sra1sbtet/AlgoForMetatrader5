@@ -38,6 +38,9 @@ class IndexStrongSignalPresetTests(unittest.TestCase):
                 self.assertEqual(config.exchange.orb3_session, preset.sessions.orb3)
                 self.assertEqual(config.exchange.strong_session, preset.sessions.strong_session)
                 self.assertEqual(config.exchange.brn_multiple, preset.sessions.brn_multiplier)
+                self.assertEqual(restored.exchange, config.exchange)
+                self.assertEqual(restored.session, config.session)
+                self.assertEqual(restored.orb, config.orb)
                 self.assertEqual(config.timeframe, "M3")
                 self.assertEqual(settings.money_risk, 20.0)
                 self.assertEqual(settings.lot_step, 0.01)
@@ -47,6 +50,20 @@ class IndexStrongSignalPresetTests(unittest.TestCase):
     def test_aliases_are_normalized(self) -> None:
         self.assertEqual(get_index_strong_signal_preset("DJI").index_name, "DOWJONES")
         self.assertEqual(get_index_strong_signal_preset("NIKKEI").index_name, "NIKKI")
+
+    def test_us_sessions_use_utc_plus_three_mt5_clock(self) -> None:
+        nasdaq = get_index_strong_signal_preset("NASDAQ").sessions
+        dow = get_index_strong_signal_preset("DOWJONES").sessions
+
+        for sessions in (nasdaq, dow):
+            self.assertEqual(sessions.normal_signal, "1636-2245")
+            self.assertEqual(sessions.orb60, "1630-1730")
+            self.assertEqual(sessions.orb30, "1630-1700")
+            self.assertEqual(sessions.orb3, "1630-1633")
+            self.assertEqual(sessions.after_first_candle, "1633-1700")
+            self.assertEqual((sessions.market_close_hour, sessions.market_close_minute), (23, 0))
+        self.assertEqual(nasdaq.strong_session, "1700-2245")
+        self.assertEqual(dow.strong_session, "1700-2045")
 
     def test_pine_session_end_is_exclusive(self) -> None:
         index = pd.date_range("2026-07-24 03:00:00", periods=3, freq="3min")
