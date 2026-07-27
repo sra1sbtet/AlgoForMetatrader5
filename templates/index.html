@@ -62,6 +62,139 @@
       .panel.collapsed, .band.collapsed {
         padding-bottom: 0;
       }
+      .strategies-list {
+        display: grid;
+        gap: 8px;
+        margin-top: 9px;
+        min-width: 0;
+      }
+      .strategy-row {
+        border: 1px solid var(--line, #38414a);
+        border-radius: 6px;
+        padding: 7px 8px;
+        background: var(--surface-2, #242a31);
+        width: 100%;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .strategy-row-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        width: 100%;
+        min-width: 0;
+      }
+      .strategy-row-head strong {
+        font-size: 13px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .strategy-row-head .meta {
+        color: var(--muted, #9aa7b5);
+        font-size: 12px;
+      }
+      .strategy-row-head .signal-tag {
+        font-size: 11px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        border: 1px solid var(--line, #38414a);
+      }
+      .strategy-row-head .stop-btn {
+        margin-left: 0;
+      }
+      .strategy-row-head .row-actions {
+        margin-left: auto;
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        min-width: 0;
+      }
+      .strategy-row .logs {
+        height: 110px;
+        margin-top: 6px;
+        width: 100%;
+        max-width: 100%;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        overflow-x: hidden;
+      }
+      .strategy-row.minimized .logs,
+      .strategy-row.minimized .strategy-chart {
+        display: none;
+      }
+      .strategy-section {
+        border: 1px solid var(--line, #38414a);
+        border-radius: 6px;
+        padding: 7px;
+        margin-bottom: 9px;
+        background: rgba(255, 255, 255, 0.015);
+      }
+      .strategy-section-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 7px;
+      }
+      .strategy-section-head h3 {
+        margin: 0;
+        font-size: 13px;
+      }
+      .strategy-section.minimized {
+        padding-bottom: 7px;
+      }
+      .strategy-section.minimized .strategy-section-body {
+        display: none;
+      }
+      .strategies-empty {
+        color: var(--muted, #9aa7b5);
+        font-size: 13px;
+        padding: 4px 0;
+      }
+      .risk-form {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 5px;
+        margin-bottom: 7px;
+      }
+      .risk-form input:disabled {
+        opacity: 0.5;
+      }
+      .strategy-form input:disabled {
+        opacity: 0.5;
+      }
+      .strategy-input-heading {
+        margin: 16px 0 8px;
+        color: var(--muted, #9aa7b5);
+        font-size: 0.78rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .strategy-advanced {
+        margin: 14px 0;
+      }
+      .strategy-advanced summary {
+        cursor: pointer;
+        color: var(--muted, #9aa7b5);
+      }
+      .strategy-row-head .risk-tag {
+        font-size: 11px;
+        color: var(--muted, #9aa7b5);
+      }
+      .strategy-chart {
+        width: 100%;
+        max-width: 100%;
+      }
+      .strategy-chart-status {
+        max-width: calc(100% - 16px);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
     </style>
   </head>
   <body>
@@ -98,102 +231,245 @@
     </header>
 
     <main class="shell">
-      <section class="band quote-band">
-        <form id="symbolForm" class="toolbar">
+      <section class="band">
+        <div class="panel-head">
+          <h2>Manual Trade</h2>
+        </div>
+        <form id="symbolForm" class="market-toolbar">
           <label>
             Symbol
             <input id="symbol" value="{{ default_symbol }}" autocomplete="off">
           </label>
           <label>
-            Timeframe
-            <select id="timeframe">
-              {% for tf in ["M1", "M3", "M5", "M15", "M30", "H1", "H4", "D1"] %}
-              <option value="{{ tf }}" {% if tf == default_timeframe %}selected{% endif %}>{{ tf }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label>
             Volume
             <input id="volume" type="number" min="0.01" step="0.01" value="{{ default_volume }}">
           </label>
+          <div class="quote-field"><span>Bid</span><strong id="bid">-</strong></div>
+          <div class="quote-field"><span>Ask</span><strong id="ask">-</strong></div>
+          <div class="quote-field"><span>Spread</span><strong id="spread">-</strong></div>
           <button type="submit">Load</button>
         </form>
-        <div class="ticker">
-          <div><span>Bid</span><strong id="bid">-</strong></div>
-          <div><span>Ask</span><strong id="ask">-</strong></div>
-          <div><span>Spread</span><strong id="spread">-</strong></div>
-          <div><span>Signal</span><strong id="signal">-</strong></div>
+        <div class="manual-order-row">
+          <label>
+            Order Type
+            <select id="orderClass">
+              <option value="market">Market</option>
+              <option value="limit">Limit</option>
+              <option value="stop">Stop</option>
+              <option value="stop_limit">Stop Limit</option>
+            </select>
+          </label>
+          <label id="orderPriceWrap">
+            Price
+            <input id="orderPrice" type="number" min="0" step="0.0001" placeholder="e.g. 1.0950">
+          </label>
+          <label id="orderStopPriceWrap">
+            Stop Price
+            <input id="orderStopPrice" type="number" min="0" step="0.0001" placeholder="e.g. 1.0980">
+          </label>
+          <label>
+            Stop Loss
+            <input id="orderSl" type="number" min="0" step="0.0001" placeholder="e.g. 1.0900 (optional)">
+          </label>
+          <label>
+            Target
+            <select id="orderTargetType">
+              <option value="none">None</option>
+              <option value="price">Price</option>
+              <option value="risk_reward">Risk:Reward ratio</option>
+            </select>
+          </label>
+          <label id="orderTargetValueWrap">
+            Target Value
+            <input id="orderTargetValue" type="number" min="0" step="0.0001" placeholder="e.g. 1.1050">
+          </label>
+        </div>
+        <div class="trade-buttons">
+          <button id="buyBtn" class="buy">Buy</button>
+          <button id="sellBtn" class="sell">Sell</button>
+        </div>
+      </section>
+
+      <section class="activity-grid">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Live Positions</h2>
+            <span id="positionsCount">-</span>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ticket</th>
+                  <th>Symbol</th>
+                  <th>Type</th>
+                  <th>Volume</th>
+                  <th>Open</th>
+                  <th>Current</th>
+                  <th>SL</th>
+                  <th>TP</th>
+                  <th>Profit</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="positionsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Pending Orders</h2>
+            <span id="pendingOrdersCount">-</span>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ticket</th>
+                  <th>Symbol</th>
+                  <th>Type</th>
+                  <th>Volume</th>
+                  <th>Price</th>
+                  <th>SL</th>
+                  <th>TP</th>
+                  <th>Set</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="pendingOrdersBody"></tbody>
+            </table>
+          </div>
         </div>
       </section>
 
       <section class="grid">
         <div class="panel">
           <div class="panel-head">
-            <h2>Watchlist</h2>
-            <button id="addWatchBtn" class="secondary">Add</button>
-            <button id="clearWatchlistBtn" class="secondary">Clear</button>
+            <h2>Strategy</h2>
+            <span id="strategiesCount">-</span>
           </div>
-          <table>
-            <thead>
-              <tr>
-                <th>Symbol</th>
-                <th>Timeframe</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody id="watchlistBody"></tbody>
-          </table>
+          <div class="strategy-section" id="strategyExecutionPanel">
+            <div class="strategy-section-head">
+              <h3>Strategy Execution</h3>
+              <button id="toggleStrategyExecutionBtn" class="secondary" type="button">Minimize</button>
+            </div>
+            <div class="strategy-section-body">
+              <div class="strategy-form">
+                <label>
+                  Strategy
+                  <select id="strategyType">
+                    <option value="ema_crossover">EMA Crossover</option>
+                    <option value="index_strong_signal">IndexStrongSignal</option>
+                  </select>
+                </label>
+                <label id="indexNameWrap" hidden>
+                  Index
+                  <select id="indexName">
+                    <option value="NASDAQ">NASDAQ</option>
+                    <option value="DOWJONES">DOWJONES</option>
+                    <option value="DAX">DAX</option>
+                    <option value="NIKKI">NIKKI</option>
+                    <option value="NIFTY">NIFTY</option>
+                    <option value="BANKNIFTY">BANKNIFTY</option>
+                  </select>
+                </label>
+                <label>Symbol<input id="stratSymbol" autocomplete="off" placeholder="EURUSD"></label>
+                <label>
+                  Timeframe
+                  <select id="stratTimeframe">
+                    {% for tf in ["M1", "M3", "M5", "M15", "M30", "H1", "H4", "D1"] %}
+                    <option value="{{ tf }}" {% if tf == default_timeframe %}selected{% endif %}>{{ tf }}</option>
+                    {% endfor %}
+                  </select>
+                </label>
+                <label>Volume<input id="stratVolume" type="number" min="0.01" step="0.01" value="{{ default_volume }}"></label>
+              </div>
+              <div class="strategy-form">
+                <label>Fast EMA<input id="fastEma" type="number" value="9" min="1"></label>
+                <label>Slow EMA<input id="slowEma" type="number" value="21" min="2"></label>
+                <label>Poll sec<input id="pollSeconds" type="number" value="10" min="1"></label>
+              </div>
+              <div class="risk-form">
+                <label>
+                  Stop Loss
+                  <select id="stopLossType">
+                    <option value="none">None</option>
+                    <option value="fixed">Fixed price</option>
+                    <option value="percent">Percent of price</option>
+                    <option value="psar">Parabolic SAR</option>
+                  </select>
+                </label>
+                <label id="stopLossValueWrap">
+                  SL Value
+                  <input id="stopLossValue" type="number" min="0" step="0.0001" placeholder="Absolute price, e.g. 1710">
+                </label>
+              </div>
+              <div class="risk-form">
+                <label>
+                  Take Profit
+                  <select id="takeProfitType">
+                    <option value="none">None</option>
+                    <option value="fixed">Fixed price</option>
+                    <option value="percent">Percent of price</option>
+                    <option value="risk_reward">Risk:Reward ratio</option>
+                  </select>
+                </label>
+                <label id="takeProfitValueWrap">
+                  TP Value
+                  <input id="takeProfitValue" type="number" min="0" step="0.0001" placeholder="Absolute price, e.g. 1800">
+                </label>
+                <label>
+                  Risk Money
+                  <input id="moneyToRisk" type="number" min="0" step="0.01" value="20">
+                </label>
+              </div>
+              <div id="indexStrongSignalInputs" hidden>
+                <h4 class="strategy-input-heading">Risk Management</h4>
+                <div class="strategy-form">
+                  <label>R:R for Strong Signal<input id="strongRiskReward" type="number" min="0" step="0.1" value="2"></label>
+                  <label>Exit Before Market Close (Min.)<input id="exitBeforeClose" type="number" min="0" step="1" value="6"></label>
+                  <label>Max Trades Per Day<input id="maxTradesPerDay" type="number" min="1" step="1" value="4"></label>
+                  <label>Lockout After Closing Trade (Min.)<input id="lockoutAfterClose" type="number" min="0" step="1" value="16"></label>
+                  <label>Exit After Entry (Min.)<input id="exitAfterEntry" type="number" min="0" step="1" value="90"></label>
+                </div>
+                <h4 class="strategy-input-heading">Quantity Calculation</h4>
+                <div class="strategy-form">
+                  <label>Lot Increment<input id="lotIncrement" type="number" min="0.00000001" step="0.01" value="0.01"></label>
+                  <label>Minimum Lot Size<input id="minimumLot" type="number" min="0.00000001" step="0.01" value="0.01"></label>
+                  <label>Maximum Lot Size<input id="maximumLot" type="number" min="0.00000001" step="0.01" value="0.5"></label>
+                  <label>Cash Value of 1 Point per Lot<input id="cashPerPoint" type="number" min="0.00000001" step="0.01" value="1"></label>
+                </div>
+                <details class="strategy-advanced">
+                  <summary>Session Settings (Pine timing)</summary>
+                  <div class="strategy-form">
+                    <label>Normal Signal<input id="normalSignalSession" readonly></label>
+                    <label>ORB 60<input id="orb60Session" readonly></label>
+                    <label>ORB 30<input id="orb30Session" readonly></label>
+                    <label>ORB 3<input id="orb3Session" readonly></label>
+                    <label>After First Candle<input id="afterFirstCandleSession" readonly></label>
+                    <label>Strong Session<input id="strongSession" readonly></label>
+                    <label>Market Close<input id="marketClose" readonly></label>
+                    <label>BRN Multiplier<input id="brnMultiplier" readonly></label>
+                  </div>
+                </details>
+              </div>
+              <div class="actions left">
+                <label class="switch">
+                  <input id="tradeEnabled" type="checkbox">
+                  <span>Live</span>
+                </label>
+                <button id="startStrategyBtn">Deploy Strategy</button>
+                <button id="cancelStrategyEditBtn" class="secondary" type="button" hidden>Cancel Edit</button>
+              </div>
+            </div>
+          </div>
+          <div id="strategiesList" class="strategies-list"></div>
         </div>
 
         <div class="panel">
           <div class="panel-head">
-            <h2>Manual Trade</h2>
-          </div>
-          <div class="trade-buttons">
-            <button id="buyBtn" class="buy">Buy</button>
-            <button id="sellBtn" class="sell">Sell</button>
-          </div>
-          <table>
-            <thead>
-              <tr>
-                <th>Ticket</th>
-                <th>Symbol</th>
-                <th>Type</th>
-                <th>Volume</th>
-                <th>Profit</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody id="positionsBody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="grid">
-        <div class="panel">
-          <div class="panel-head">
-            <h2>EMA Strategy</h2>
-            <label class="switch">
-              <input id="tradeEnabled" type="checkbox">
-              <span>Live</span>
-            </label>
-            <button id="clearLogsBtn" class="secondary">Clear</button>
-          </div>
-          <div class="strategy-form">
-            <label>Fast EMA<input id="fastEma" type="number" value="9" min="1"></label>
-            <label>Slow EMA<input id="slowEma" type="number" value="21" min="2"></label>
-            <label>Poll sec<input id="pollSeconds" type="number" value="10" min="1"></label>
-          </div>
-          <div class="actions left">
-            <button id="startStrategyBtn">Start</button>
-            <button id="stopStrategyBtn" class="secondary">Stop</button>
-          </div>
-          <pre id="logs" class="logs"></pre>
-        </div>
-
-        <div class="panel">
-          <div class="panel-head">
-            <h2>Signals</h2>
+            <h2>Generated Signals</h2>
             <span id="signalsCount">-</span>
             <button id="clearSignalsBtn" class="secondary">Clear</button>
           </div>
@@ -214,9 +490,8 @@
 
       <section class="band">
         <div class="panel-head">
-          <h2>Order History</h2>
+          <h2>MT5 Order History</h2>
           <span id="ordersCount">-</span>
-          <button id="clearOrdersBtn" class="secondary">Clear</button>
         </div>
         <table>
           <thead>
@@ -232,16 +507,9 @@
           <tbody id="ordersBody"></tbody>
         </table>
       </section>
-
-      <section class="band">
-        <div class="panel-head">
-          <h2>Candles</h2>
-          <span id="lastUpdate">-</span>
-        </div>
-        <div class="candles" id="candles"></div>
-      </section>
     </main>
 
+    <script src="{{ url_for('static', filename='strategy_chart.js') }}"></script>
     <script src="{{ url_for('static', filename='app.js') }}"></script>
   </body>
 </html>

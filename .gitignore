@@ -1,0 +1,30 @@
+# Python environments and generated files
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local application state
+database/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Secrets and machine-specific configuration
+.env
+.env.*
+!.env.example
+
+# Codex/agent-local metadata
+.agents/
+.codex/
+
+# Editor and operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+

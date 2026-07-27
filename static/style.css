@@ -145,54 +145,64 @@ h2 {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
+  min-width: 0;
 }
 
 .band {
   padding: 8px;
 }
 
-.quote-band {
+.market-toolbar {
   display: grid;
-  gap: 7px;
-}
-
-.toolbar {
-  display: grid;
-  grid-template-columns: 1.4fr 120px 120px auto;
+  grid-template-columns: minmax(240px, 1fr) 110px repeat(3, minmax(105px, 0.32fr)) auto;
   gap: 6px;
   align-items: end;
+  margin-bottom: 7px;
 }
 
-.ticker {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  overflow: hidden;
+.quote-field {
+  display: flex;
+  min-width: 0;
+  height: 29px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--line);
-}
-
-.ticker div {
-  display: grid;
-  gap: 3px;
-  padding: 6px;
   background: var(--surface-2);
 }
 
-.ticker span {
+.quote-field span {
   color: var(--muted);
   font-size: 12px;
 }
 
-.ticker strong {
-  font-size: 20px;
+.quote-field strong {
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
 }
 
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(340px, 0.8fr);
   gap: 9px;
+}
+
+.grid > *,
+.activity-grid > * {
+  min-width: 0;
+}
+
+.activity-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.table-scroll {
+  overflow-x: auto;
 }
 
 .panel {
@@ -217,6 +227,17 @@ h2 {
 
 .strategy-form {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.manual-order-row {
+  display: grid;
+  grid-template-columns:
+    minmax(120px, 0.9fr)
+    repeat(3, minmax(110px, 1fr))
+    minmax(120px, 0.9fr)
+    minmax(120px, 1fr);
+  gap: 5px;
+  margin-bottom: 7px;
 }
 
 .switch {
@@ -271,6 +292,62 @@ th {
   gap: 4px;
 }
 
+.strategy-chart {
+  position: relative;
+  height: 300px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #0b0d0f;
+  overflow: hidden;
+}
+
+.strategy-chart canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.strategy-chart-status {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  z-index: 1;
+  color: var(--muted);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.strategy-chart-controls {
+  position: absolute;
+  top: 5px;
+  right: 7px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+}
+
+.strategy-chart-controls button {
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(11, 13, 15, 0.9);
+  color: var(--text);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.strategy-chart-controls button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .candle {
   min-height: 70px;
   border: 1px solid var(--line);
@@ -303,8 +380,9 @@ th {
 @media (max-width: 840px) {
   .topbar,
   .grid,
-  .toolbar,
-  .ticker,
+  .activity-grid,
+  .market-toolbar,
+  .manual-order-row,
   .connect-form,
   .strategy-form {
     grid-template-columns: 1fr;

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import os
+import json
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,11 @@ except ImportError:  # pragma: no cover - depends on local setup
 
 BASE_DIR = Path(__file__).resolve().parent
 SQLITE_PATH = BASE_DIR / "database" / "trading.db"
+
+
+def source_time_fallback() -> str:
+    """UTC fallback matching the time reference used by MT5 epoch data."""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def database_url() -> str:
@@ -55,16 +61,6 @@ def init_db() -> None:
     if using_postgres():
         statements = [
             """
-            CREATE TABLE IF NOT EXISTS symbols (
-                id SERIAL PRIMARY KEY,
-                symbol TEXT NOT NULL,
-                timeframe TEXT NOT NULL,
-                active INTEGER DEFAULT 1,
-                created_at TEXT NOT NULL,
-                UNIQUE(symbol, timeframe)
-            )
-            """,
-            """
             CREATE TABLE IF NOT EXISTS signals (
                 id SERIAL PRIMARY KEY,
                 signal_time TEXT NOT NULL,
@@ -86,19 +82,21 @@ def init_db() -> None:
                 comment TEXT
             )
             """,
+            """
+            CREATE TABLE IF NOT EXISTS strategy_configs (
+                key TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                strategy_type TEXT NOT NULL,
+                symbol TEXT NOT NULL,
+                timeframe TEXT NOT NULL,
+                volume DOUBLE PRECISION NOT NULL,
+                config_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """,
         ]
     else:
         statements = [
-            """
-            CREATE TABLE IF NOT EXISTS symbols (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                symbol TEXT NOT NULL,
-                timeframe TEXT NOT NULL,
-                active INTEGER DEFAULT 1,
-                created_at TEXT NOT NULL,
-                UNIQUE(symbol, timeframe)
-            )
-            """,
             """
             CREATE TABLE IF NOT EXISTS signals (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -121,65 +119,23 @@ def init_db() -> None:
                 comment TEXT
             )
             """,
+            """
+            CREATE TABLE IF NOT EXISTS strategy_configs (
+                key TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                strategy_type TEXT NOT NULL,
+                symbol TEXT NOT NULL,
+                timeframe TEXT NOT NULL,
+                volume REAL NOT NULL,
+                config_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """,
         ]
 
     with get_connection() as conn:
         for statement in statements:
             conn.execute(statement)
-
-
-def list_symbols(active_only: bool = True) -> list[dict[str, Any]]:
-    marker = param()
-    query = "SELECT * FROM symbols"
-    params: tuple[Any, ...] = ()
-    if active_only:
-        query += f" WHERE active = {marker}"
-        params = (1,)
-    query += " ORDER BY symbol, timeframe"
-    with get_connection() as conn:
-        return rows_to_dicts(conn.execute(query, params).fetchall())
-
-
-def add_symbol(symbol: str, timeframe: str) -> dict[str, Any]:
-    marker = param()
-    clean_symbol = symbol.strip().upper()
-    clean_timeframe = timeframe.strip().upper()
-    created_at = datetime.now().isoformat(timespec="seconds")
-
-    with get_connection() as conn:
-        if using_postgres():
-            row = conn.execute(
-                f"""
-                INSERT INTO symbols (symbol, timeframe, active, created_at)
-                VALUES ({marker}, {marker}, 1, {marker})
-                ON CONFLICT(symbol, timeframe)
-                DO UPDATE SET active = 1
-                RETURNING *
-                """,
-                (clean_symbol, clean_timeframe, created_at),
-            ).fetchone()
-            return dict(row)
-
-        conn.execute(
-            f"""
-            INSERT INTO symbols (symbol, timeframe, active, created_at)
-            VALUES ({marker}, {marker}, 1, {marker})
-            ON CONFLICT(symbol, timeframe) DO UPDATE SET active = 1
-            """,
-            (clean_symbol, clean_timeframe, created_at),
-        )
-        row = conn.execute(
-            f"SELECT * FROM symbols WHERE symbol = {marker} AND timeframe = {marker}",
-            (clean_symbol, clean_timeframe),
-        ).fetchone()
-        return dict(row)
-
-
-def delete_symbol(symbol_id: int) -> bool:
-    marker = param()
-    with get_connection() as conn:
-        cursor = conn.execute(f"DELETE FROM symbols WHERE id = {marker}", (int(symbol_id),))
-        return cursor.rowcount > 0
 
 
 def list_signals(limit: int = 100) -> list[dict[str, Any]]:
@@ -192,8 +148,15 @@ def list_signals(limit: int = 100) -> list[dict[str, Any]]:
         return rows_to_dicts(rows)
 
 
-def record_signal(symbol: str, timeframe: str, signal: str, price: float | None) -> None:
+def record_signal(
+    symbol: str,
+    timeframe: str,
+    signal: str,
+    price: float | None,
+    signal_time: str | None = None,
+) -> None:
     marker = param()
+    recorded_time = signal_time or source_time_fallback()
     with get_connection() as conn:
         conn.execute(
             f"""
@@ -201,13 +164,19 @@ def record_signal(symbol: str, timeframe: str, signal: str, price: float | None)
             VALUES ({marker}, {marker}, {marker}, {marker}, {marker})
             """,
             (
-                datetime.now().isoformat(timespec="seconds"),
-                symbol.upper(),
+                recorded_time,
+                symbol,
                 timeframe.upper(),
                 signal.upper(),
                 price,
             ),
         )
+
+
+def clear_signals() -> int:
+    with get_connection() as conn:
+        cursor = conn.execute("DELETE FROM signals")
+        return cursor.rowcount if cursor.rowcount and cursor.rowcount > 0 else 0
 
 
 def list_orders(limit: int = 100) -> list[dict[str, Any]]:
@@ -227,8 +196,10 @@ def record_order(
     ticket: int | None = None,
     status: str | None = None,
     comment: str | None = None,
+    order_time: str | None = None,
 ) -> None:
     marker = param()
+    recorded_time = order_time or source_time_fallback()
     with get_connection() as conn:
         conn.execute(
             f"""
@@ -236,8 +207,8 @@ def record_order(
             VALUES ({marker}, {marker}, {marker}, {marker}, {marker}, {marker}, {marker})
             """,
             (
-                datetime.now().isoformat(timespec="seconds"),
-                symbol.upper(),
+                recorded_time,
+                symbol,
                 order_type.upper(),
                 float(volume),
                 ticket,
@@ -245,3 +216,90 @@ def record_order(
                 comment,
             ),
         )
+
+
+def clear_orders() -> int:
+    with get_connection() as conn:
+        cursor = conn.execute("DELETE FROM orders")
+        return cursor.rowcount if cursor.rowcount and cursor.rowcount > 0 else 0
+
+
+def save_strategy_config(key: str, config: dict[str, Any]) -> None:
+    marker = param()
+    now = source_time_fallback()
+    payload = json.dumps(config, sort_keys=True)
+    with get_connection() as conn:
+        if using_postgres():
+            conn.execute(
+                f"""
+                INSERT INTO strategy_configs
+                    (key, name, strategy_type, symbol, timeframe, volume, config_json, updated_at)
+                VALUES ({marker}, {marker}, {marker}, {marker}, {marker}, {marker}, {marker}, {marker})
+                ON CONFLICT (key) DO UPDATE SET
+                    name = EXCLUDED.name,
+                    strategy_type = EXCLUDED.strategy_type,
+                    symbol = EXCLUDED.symbol,
+                    timeframe = EXCLUDED.timeframe,
+                    volume = EXCLUDED.volume,
+                    config_json = EXCLUDED.config_json,
+                    updated_at = EXCLUDED.updated_at
+                """,
+                (
+                    key,
+                    config.get("name", "Strategy"),
+                    config.get("strategy_type", "ema_crossover"),
+                    config.get("symbol", ""),
+                    str(config.get("timeframe", "")).upper(),
+                    float(config.get("volume", 0.01) or 0.01),
+                    payload,
+                    now,
+                ),
+            )
+            return
+        conn.execute(
+            f"""
+            INSERT OR REPLACE INTO strategy_configs
+                (key, name, strategy_type, symbol, timeframe, volume, config_json, updated_at)
+            VALUES ({marker}, {marker}, {marker}, {marker}, {marker}, {marker}, {marker}, {marker})
+            """,
+            (
+                key,
+                config.get("name", "Strategy"),
+                config.get("strategy_type", "ema_crossover"),
+                config.get("symbol", ""),
+                str(config.get("timeframe", "")).upper(),
+                float(config.get("volume", 0.01) or 0.01),
+                payload,
+                now,
+            ),
+        )
+
+
+def load_strategy_config(key: str) -> dict[str, Any] | None:
+    marker = param()
+    with get_connection() as conn:
+        row = conn.execute(
+            f"SELECT * FROM strategy_configs WHERE key = {marker}",
+            (key,),
+        ).fetchone()
+    if row is None:
+        return None
+    data = dict(row)
+    data["config"] = json.loads(data.pop("config_json"))
+    return data
+
+
+def delete_strategy_config(key: str) -> int:
+    marker = param()
+    with get_connection() as conn:
+        cursor = conn.execute(f"DELETE FROM strategy_configs WHERE key = {marker}", (key,))
+        return cursor.rowcount if cursor.rowcount and cursor.rowcount > 0 else 0
+
+
+def list_strategy_configs() -> list[dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute("SELECT * FROM strategy_configs ORDER BY updated_at DESC").fetchall()
+    out = rows_to_dicts(rows)
+    for row in out:
+        row["config"] = json.loads(row.pop("config_json"))
+    return out
